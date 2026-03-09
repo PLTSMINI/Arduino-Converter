@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arduino Code Converter — .ino → .bin</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --blue:#00b4ff; --cyan:#00d4ff; --green:#00e676; --purple:#cf80ff;
+  --gold:#ffd740; --bg:#030810; --card:#060f1e; --border:#0d2a42;
+}
+body{background:var(--bg);color:#c8dff0;font-family:'Rajdhani',sans-serif;min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;padding:24px 14px 40px}
+
+/* BG GRID */
+body::before{content:'';position:fixed;inset:0;z-index:-1;
+  background-image:linear-gradient(rgba(0,150,255,.03) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(0,150,255,.03) 1px,transparent 1px);
+  background-size:36px 36px;animation:grid 20s linear infinite}
+@keyframes grid{100%{background-position:36px 36px}}
+
+.scanline{position:fixed;top:-2px;left:0;width:100%;height:2px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  animation:scan 5s linear infinite;opacity:.4;z-index:100;pointer-events:none}
+@keyframes scan{0%{top:-2px}100%{top:100%}}
+
+/* HEADER */
+header{width:100%;max-width:760px;text-align:center;margin-bottom:32px;padding-top:12px}
+.top-badge{display:inline-flex;align-items:center;gap:8px;
+  background:rgba(0,20,45,.7);border:1px solid rgba(0,180,255,.25);border-radius:4px;
+  padding:6px 18px;margin-bottom:18px}
+.top-badge span{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:3px;color:var(--cyan);text-transform:uppercase}
+h1{font-family:'Orbitron',sans-serif;font-size:clamp(22px,5vw,38px);font-weight:900;
+  color:#fff;letter-spacing:1px;text-shadow:0 0 30px rgba(0,180,255,.4);line-height:1.15}
+h1 span{color:var(--cyan);text-shadow:0 0 20px var(--cyan)}
+.subtitle{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--green);
+  letter-spacing:3px;text-transform:uppercase;margin-top:8px;
+  text-shadow:0 0 8px rgba(0,230,118,.4)}
+
+/* MAIN CARD */
+.card{width:100%;max-width:760px;background:linear-gradient(160deg,#091525,#060d1a);
+  border:1px solid var(--border);border-radius:12px;padding:28px 24px;
+  box-shadow:0 0 0 1px rgba(0,180,255,.04),0 20px 60px rgba(0,0,0,.7),
+             inset 0 1px 0 rgba(0,180,255,.07);position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,#001a40,var(--blue),#001a40)}
+
+/* DROP ZONE */
+.dropzone{border:2px dashed rgba(0,150,255,.25);border-radius:10px;
+  padding:36px 20px;text-align:center;cursor:pointer;
+  background:rgba(0,20,45,.3);transition:all .25s ease;position:relative;
+  margin-bottom:20px}
+.dropzone:hover,.dropzone.drag{border-color:var(--cyan);background:rgba(0,40,90,.3);
+  box-shadow:0 0 20px rgba(0,180,255,.1)}
+.dropzone.has-file{border-color:var(--green);background:rgba(0,40,20,.3);
+  box-shadow:0 0 20px rgba(0,230,118,.08)}
+.drop-icon{font-size:44px;margin-bottom:10px;filter:drop-shadow(0 0 8px rgba(0,180,255,.3))}
+.drop-title{font-family:'Orbitron',sans-serif;font-size:15px;font-weight:700;
+  color:#fff;letter-spacing:1px;margin-bottom:6px}
+.drop-sub{font-family:'Share Tech Mono',monospace;font-size:11px;color:#3a6a8a;
+  letter-spacing:1px}
+.drop-sub b{color:var(--cyan)}
+#file-input{display:none}
+.file-chosen{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--green);
+  margin-top:10px;display:none}
+
+/* BOARD SELECT */
+.field-label{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:3px;
+  color:#2a6a8a;text-transform:uppercase;margin-bottom:8px;display:block}
+.board-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:20px}
+@media(min-width:500px){.board-grid{grid-template-columns:1fr 1fr 1fr}}
+
+.board-btn{background:rgba(0,15,35,.7);border:1px solid rgba(0,80,140,.3);border-radius:6px;
+  padding:10px 8px;cursor:pointer;transition:all .2s ease;text-align:center;position:relative}
+.board-btn:hover{border-color:rgba(0,150,255,.5);background:rgba(0,30,70,.5)}
+.board-btn.active{border-color:var(--cyan);background:rgba(0,40,90,.5);
+  box-shadow:0 0 12px rgba(0,180,255,.15)}
+.board-btn.active::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:var(--cyan);border-radius:6px 6px 0 0}
+.board-btn.esp{border-color:rgba(0,150,80,.3)}
+.board-btn.esp:hover,.board-btn.esp.active{border-color:var(--green);background:rgba(0,40,20,.5);
+  box-shadow:0 0 12px rgba(0,200,80,.12)}
+.board-btn.esp.active::before{background:var(--green)}
+.board-btn.esp32{border-color:rgba(150,50,220,.25)}
+.board-btn.esp32:hover,.board-btn.esp32.active{border-color:var(--purple);background:rgba(40,10,70,.5);
+  box-shadow:0 0 12px rgba(150,80,255,.12)}
+.board-btn.esp32.active::before{background:var(--purple)}
+
+.board-icon{font-size:20px;margin-bottom:4px}
+.board-name{font-family:'Orbitron',sans-serif;font-size:9px;font-weight:700;
+  color:#b0d0f0;letter-spacing:.5px;line-height:1.3}
+.board-sub{font-family:'Share Tech Mono',monospace;font-size:9px;color:#2a6a8a;
+  letter-spacing:.5px;margin-top:2px}
+
+/* COMPILE BUTTON */
+.compile-btn{width:100%;padding:16px;border:none;border-radius:8px;cursor:pointer;
+  font-family:'Orbitron',sans-serif;font-size:15px;font-weight:900;letter-spacing:2px;
+  text-transform:uppercase;transition:all .3s ease;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#003a6a,#00639a);
+  border:1px solid rgba(0,180,255,.4);color:#fff;
+  box-shadow:0 0 24px rgba(0,150,255,.15);margin-bottom:16px}
+.compile-btn:hover:not(:disabled){transform:translateY(-2px);
+  box-shadow:0 0 40px rgba(0,180,255,.3);border-color:var(--cyan)}
+.compile-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.compile-btn::after{content:'';position:absolute;top:-50%;left:-70%;width:50%;height:200%;
+  background:rgba(255,255,255,.07);transform:skewX(-25deg);
+  animation:shine 3s ease-in-out infinite}
+@keyframes shine{0%,70%,100%{left:-70%;opacity:0}40%{left:140%;opacity:1}}
+
+/* STATUS */
+.status-box{border-radius:8px;padding:14px 16px;margin-bottom:12px;
+  font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:.5px;
+  line-height:1.6;display:none;white-space:pre-wrap;word-break:break-word}
+.status-box.show{display:block}
+.status-box.loading{background:rgba(0,20,50,.6);border:1px solid rgba(0,150,255,.2);color:#00a0d0}
+.status-box.error{background:rgba(60,0,0,.5);border:1px solid rgba(255,60,60,.3);color:#ff6666}
+.status-box.success{background:rgba(0,40,20,.6);border:1px solid rgba(0,200,80,.3);color:var(--green)}
+
+/* PROGRESS BAR */
+.progress-wrap{height:4px;background:rgba(0,30,60,.5);border-radius:2px;
+  margin-bottom:8px;overflow:hidden;display:none}
+.progress-wrap.show{display:block}
+.progress-bar{height:100%;width:0%;border-radius:2px;
+  background:linear-gradient(90deg,var(--blue),var(--cyan));
+  transition:width .3s ease;animation:prog-glow 1.5s ease-in-out infinite}
+@keyframes prog-glow{0%,100%{box-shadow:0 0 6px var(--cyan)}50%{box-shadow:0 0 14px var(--cyan)}}
+
+/* DOWNLOAD BUTTON */
+.dl-btn{display:none;width:100%;padding:16px;border:none;border-radius:8px;cursor:pointer;
+  font-family:'Orbitron',sans-serif;font-size:15px;font-weight:900;letter-spacing:2px;
+  text-transform:uppercase;background:linear-gradient(135deg,#003a15,#006030);
+  border:1px solid rgba(0,200,80,.4);color:#fff;
+  box-shadow:0 0 24px rgba(0,200,80,.15);transition:all .3s;text-decoration:none;
+  text-align:center;align-items:center;justify-content:center;gap:10px}
+.dl-btn.show{display:flex}
+.dl-btn:hover{transform:translateY(-2px);box-shadow:0 0 40px rgba(0,200,80,.3)}
+
+/* INFO ROW */
+.info-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;
+  border-top:1px solid rgba(0,60,120,.2)}
+.info-chip{display:flex;align-items:center;gap:6px;background:rgba(0,15,35,.6);
+  border:1px solid rgba(0,80,140,.2);border-radius:4px;padding:6px 12px;
+  font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;color:#3a7a9b;
+  letter-spacing:.5px;text-transform:uppercase}
+
+/* LOG SECTION */
+.log-toggle{background:none;border:none;cursor:pointer;
+  font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:2px;
+  color:#1a5a7a;text-transform:uppercase;padding:6px 0;display:none;text-align:left;
+  transition:color .2s}
+.log-toggle:hover{color:var(--cyan)}
+.log-toggle.show{display:block}
+.log-box{background:#020c16;border:1px solid rgba(0,60,100,.3);border-radius:6px;
+  padding:12px;font-family:'Share Tech Mono',monospace;font-size:11px;color:#2a7a9a;
+  line-height:1.7;max-height:200px;overflow-y:auto;display:none;margin-top:6px;
+  white-space:pre-wrap;word-break:break-word}
+.log-box.show{display:block}
+
+/* FOOTER */
+footer{width:100%;max-width:760px;margin-top:24px;
+  display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.f-chip{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;
+  color:#1a4a6a;text-transform:uppercase;
+  background:rgba(0,10,25,.5);border:1px solid rgba(0,50,90,.2);
+  border-radius:3px;padding:5px 12px}
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+
+<header>
+  <div class="top-badge">
+    <span>⬡ Arduino Code Converter ⬡</span>
+  </div>
+  <h1>KONVERSI <span>ARDUINO</span><br>CODE → .BIN OTOMATIS</h1>
+  <div class="subtitle">▸ Upload .ino · Pilih Board · Download .bin ◂</div>
+</header>
+
+<div class="card">
+
+  <!-- DROP ZONE -->
+  <label class="dropzone" id="dropzone" for="file-input">
+    <div class="drop-icon" id="drop-icon">📄</div>
+    <div class="drop-title" id="drop-title">Drop file .ino di sini</div>
+    <div class="drop-sub">atau <b>klik untuk pilih file</b> dari perangkat kamu</div>
+    <div class="file-chosen" id="file-chosen"></div>
+    <input type="file" id="file-input" accept=".ino">
+  </label>
+
+  <!-- BOARD SELECT -->
+  <label class="field-label">Pilih Target Board</label>
+  <div class="board-grid" id="board-grid">
+
+    <div class="board-btn active" data-board="uno" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Uno</div>
+      <div class="board-sub">ATmega328P</div>
+    </div>
+
+    <div class="board-btn" data-board="nano" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Nano</div>
+      <div class="board-sub">ATmega328P</div>
+    </div>
+
+    <div class="board-btn" data-board="nano_old" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Nano Old</div>
+      <div class="board-sub">Old Bootloader</div>
+    </div>
+
+    <div class="board-btn" data-board="mega" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Mega 2560</div>
+      <div class="board-sub">ATmega2560</div>
+    </div>
+
+    <div class="board-btn" data-board="pro_mini_5v" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Pro Mini 5V</div>
+      <div class="board-sub">16MHz 328P</div>
+    </div>
+
+    <div class="board-btn" data-board="pro_mini_3v" onclick="selectBoard(this)">
+      <div class="board-icon">🔵</div>
+      <div class="board-name">Pro Mini 3V</div>
+      <div class="board-sub">8MHz 328P</div>
+    </div>
+
+    <div class="board-btn esp" data-board="nodemcu" onclick="selectBoard(this)">
+      <div class="board-icon">🟢</div>
+      <div class="board-name">NodeMCU</div>
+      <div class="board-sub">ESP8266 ESP-12E</div>
+    </div>
+
+    <div class="board-btn esp" data-board="wemos_d1" onclick="selectBoard(this)">
+      <div class="board-icon">🟢</div>
+      <div class="board-name">Wemos D1 Mini</div>
+      <div class="board-sub">ESP8266</div>
+    </div>
+
+    <div class="board-btn esp" data-board="esp8266" onclick="selectBoard(this)">
+      <div class="board-icon">🟢</div>
+      <div class="board-name">ESP8266</div>
+      <div class="board-sub">Generic</div>
+    </div>
+
+    <div class="board-btn esp32" data-board="esp32" onclick="selectBoard(this)">
+      <div class="board-icon">🟣</div>
+      <div class="board-name">ESP32</div>
+      <div class="board-sub">Dev Module</div>
+    </div>
+
+    <div class="board-btn esp32" data-board="esp32s3" onclick="selectBoard(this)">
+      <div class="board-icon">🟣</div>
+      <div class="board-name">ESP32-S3</div>
+      <div class="board-sub">S3 Series</div>
+    </div>
+
+    <div class="board-btn esp32" data-board="esp32c3" onclick="selectBoard(this)">
+      <div class="board-icon">🟣</div>
+      <div class="board-name">ESP32-C3</div>
+      <div class="board-sub">C3 Series</div>
+    </div>
+
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-bar" id="progress-bar"></div>
+  </div>
+
+  <!-- STATUS -->
+  <div class="status-box" id="status-box"></div>
+
+  <!-- COMPILE BTN -->
+  <button class="compile-btn" id="compile-btn" onclick="compile()" disabled>
+    ⚡ KOMPILASI SEKARANG
+  </button>
+
+  <!-- DOWNLOAD BTN -->
+  <a class="dl-btn" id="dl-btn" href="#" download>
+    ⬇ DOWNLOAD FILE OUTPUT
+  </a>
+
+  <!-- LOG TOGGLE -->
+  <button class="log-toggle" id="log-toggle" onclick="toggleLog()">▶ Lihat Log Kompilasi</button>
+  <div class="log-box" id="log-box"></div>
+
+  <!-- INFO ROW -->
+  <div class="info-row">
+    <div class="info-chip">🔵 AVR: Uno · Nano · Mega · Pro Mini</div>
+    <div class="info-chip">🟢 ESP8266 · NodeMCU · Wemos</div>
+    <div class="info-chip">🟣 ESP32 · S3 · C3</div>
+    <div class="info-chip">⚡ Max 5MB</div>
+    <div class="info-chip">🔒 File tidak disimpan</div>
+  </div>
+</div>
+
+<footer>
+  <div class="f-chip">Powered by arduino-cli</div>
+  <div class="f-chip">Flask + Python</div>
+  <div class="f-chip">Deploy: Railway</div>
+</footer>
+
+<script>
+let selectedBoard = 'uno';
+let selectedFile  = null;
+let compileLog    = '';
+let logVisible    = false;
+
+// File input
+const fileInput = document.getElementById('file-input');
+const dropzone  = document.getElementById('dropzone');
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) setFile(e.target.files[0]);
+});
+
+// Drag & drop
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.endsWith('.ino')) setFile(f);
+  else showStatus('File harus berformat .ino', 'error');
+});
+
+function setFile(f) {
+  selectedFile = f;
+  document.getElementById('drop-icon').textContent  = '✅';
+  document.getElementById('drop-title').textContent = f.name;
+  const fc = document.getElementById('file-chosen');
+  fc.textContent = `${(f.size/1024).toFixed(1)} KB`;
+  fc.style.display = 'block';
+  dropzone.classList.add('has-file');
+  document.getElementById('compile-btn').disabled = false;
+  resetOutput();
+}
+
+function selectBoard(el) {
+  document.querySelectorAll('.board-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  selectedBoard = el.dataset.board;
+  resetOutput();
+}
+
+function resetOutput() {
+  document.getElementById('dl-btn').classList.remove('show');
+  document.getElementById('dl-btn').href = '#';
+  document.getElementById('log-toggle').classList.remove('show');
+  document.getElementById('log-box').classList.remove('show');
+  document.getElementById('log-box').textContent = '';
+  document.getElementById('status-box').classList.remove('show');
+  document.getElementById('progress-wrap').classList.remove('show');
+  logVisible = false;
+  document.getElementById('log-toggle').textContent = '▶ Lihat Log Kompilasi';
+}
+
+function showStatus(msg, type) {
+  const el = document.getElementById('status-box');
+  el.textContent = msg;
+  el.className = 'status-box show ' + type;
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-wrap').classList.add('show');
+  document.getElementById('progress-bar').style.width = pct + '%';
+}
+
+async function compile() {
+  if (!selectedFile) return;
+
+  resetOutput();
+  const btn = document.getElementById('compile-btn');
+  btn.disabled = true;
+  btn.textContent = '⚡ MENGKOMPILASI...';
+  setProgress(15);
+  showStatus('⏳ Mengunggah file dan memulai kompilasi...', 'loading');
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+  formData.append('board', selectedBoard);
+
+  // Fake progress animation
+  let prog = 15;
+  const progTimer = setInterval(() => {
+    if (prog < 85) { prog += Math.random()*8; setProgress(Math.min(prog,85)); }
+  }, 800);
+
+  try {
+    const res = await fetch('/compile', { method: 'POST', body: formData });
+
+    clearInterval(progTimer);
+
+    // Check if response is binary (file download)
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('octet-stream') || ct.includes('zip')) {
+      setProgress(100);
+      const blob = await res.blob();
+      const cd = res.headers.get('content-disposition') || '';
+      const nameMatch = cd.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+      const fname = nameMatch ? nameMatch[1].replace(/['"]/g,'') : 'output.bin';
+
+      const url = URL.createObjectURL(blob);
+      const dlBtn = document.getElementById('dl-btn');
+      dlBtn.href = url;
+      dlBtn.download = fname;
+      dlBtn.textContent = `⬇ DOWNLOAD ${fname.toUpperCase()}`;
+      dlBtn.classList.add('show');
+      // Auto-download
+      dlBtn.click();
+
+      showStatus(`✅ Kompilasi berhasil!\nFile: ${fname}\nKlik tombol hijau untuk download ulang.`, 'success');
+
+    } else {
+      // JSON error response
+      const data = await res.json();
+      setProgress(100);
+      if (data.ok === false) {
+        showStatus('❌ Kompilasi gagal:\n\n' + data.error, 'error');
+        compileLog = data.error;
+        document.getElementById('log-box').textContent = compileLog;
+        document.getElementById('log-toggle').classList.add('show');
+      }
+    }
+  } catch (err) {
+    clearInterval(progTimer);
+    showStatus('❌ Koneksi gagal: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ KOMPILASI SEKARANG';
+  }
+}
+
+function toggleLog() {
+  logVisible = !logVisible;
+  const lb = document.getElementById('log-box');
+  const lt = document.getElementById('log-toggle');
+  lb.classList.toggle('show', logVisible);
+  lt.textContent = logVisible ? '▼ Sembunyikan Log' : '▶ Lihat Log Kompilasi';
+}
+</script>
+</body>
+</html>
